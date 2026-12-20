@@ -95,7 +95,7 @@ export function useFridayWebSocket() {
   const mediaStream = useRef<MediaStream | null>(null);
   const myvad = useRef<any>(null);
 
-  const startListeningRef = useRef<() => Promise<void>>(async () => {});
+  const startListeningRef = useRef<() => Promise<void>>(async () => { });
   const voiceTurn = useRef<VoiceTurnController | null>(null);
   const vadProbabilityWindow = useRef(newVadProbabilityWindow());
   const turnClock = useRef<{
@@ -263,7 +263,7 @@ export function useFridayWebSocket() {
 
     const connect = () => {
       if (closed) return;
-      const socket = new WebSocket(`ws://localhost:8000/ws/${clientId}`);
+      const socket = new WebSocket(`ws://localhost:8000/ws/pipecat/${clientId}`);
       ws.current = socket;
 
       socket.onopen = () => {

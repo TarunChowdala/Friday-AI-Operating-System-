@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3000"]
 
     # Primary chat/tool LLM: ollama | groq | gemini
-    LLM_PROVIDER: str = "ollama"
+    LLM_PROVIDER: str = "gemini"
 
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2:1b"
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     GROQ_CHAT_MODEL: str = "openai/gpt-oss-20b"
     GROQ_RESEARCH_MODEL: str = "openai/gpt-oss-120b"
     GEMINI_API_KEY: str | None = None
-    GEMINI_MODEL: str = "gemini-2.0-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     OPENAI_API_KEY: str | None = None
     SERPER_API_KEY: str | None = None
 

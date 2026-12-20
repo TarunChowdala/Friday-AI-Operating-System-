@@ -76,17 +76,22 @@ class WhisperService:
 
         if self.groq_client:
             try:
-                res = await self.groq_client.audio.transcriptions.create(
-                    file=(groq_name, payload, mime),
-                    model="whisper-large-v3",
-                    response_format="json",
-                    language="en",
-                    prompt=_PROMPT,
+                res = await asyncio.wait_for(
+                    self.groq_client.audio.transcriptions.create(
+                        file=(groq_name, payload, mime),
+                        model="whisper-large-v3-turbo",
+                        response_format="json",
+                        language="en",
+                        prompt=_PROMPT,
+                    ),
+                    timeout=2.5,
                 )
                 duration_ms = int((time.time() - start_time) * 1000)
                 text = res.text.strip()
                 logger.info("Groq Whisper heard (in %dms): '%s'", duration_ms, text)
                 return TranscriptionResponse(text=text, confidence=0.99, duration_ms=duration_ms)
+            except asyncio.TimeoutError:
+                logger.warning("Groq Cloud Whisper timed out (>2.5s), falling back to local")
             except Exception as e:
                 logger.warning("Groq Cloud Whisper failed, falling back to local: %s", e)
 

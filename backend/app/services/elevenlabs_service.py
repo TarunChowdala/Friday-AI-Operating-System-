@@ -1,6 +1,7 @@
 """ElevenLabs TTS → canonical 16 kHz PCM chunks (HTTP stream, same interface as Edge)."""
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import AsyncIterator
 
@@ -21,6 +22,8 @@ class ElevenLabsTTSService:
         self.default_voice_id = cfg.ELEVENLABS_VOICE_ID
         self.model_id = cfg.ELEVENLABS_MODEL_ID
         self.base_url = "https://api.elevenlabs.io/v1"
+        self._client: httpx.AsyncClient | None = None
+        self._client_loop: asyncio.AbstractEventLoop | None = None
 
         if self.api_key:
             logger.info(
@@ -43,6 +46,37 @@ class ElevenLabsTTSService:
         ):
             voice_id = request.voice
         return voice_id
+
+    def _get_client(self) -> httpx.AsyncClient:
+        """Return a persistent HTTP keep-alive client bound to the active event loop."""
+        loop = asyncio.get_running_loop()
+        if (
+            self._client is None
+            or self._client.is_closed
+            or self._client_loop is not loop
+        ):
+            self._client = httpx.AsyncClient(
+                timeout=httpx.Timeout(connect=5.0, read=15.0, write=5.0, pool=5.0),
+                limits=httpx.Limits(
+                    max_keepalive_connections=5,
+                    max_connections=10,
+                    keepalive_expiry=60.0,
+                ),
+            )
+            self._client_loop = loop
+        return self._client
+
+    async def warmup(self) -> None:
+        """Pre-establish DNS/TCP/TLS connection pool to ElevenLabs (zero character cost)."""
+        if not self.api_key:
+            return
+        start = time.time()
+        try:
+            client = self._get_client()
+            await client.head("https://api.elevenlabs.io", timeout=3.0)
+            logger.info("ElevenLabs keep-alive warmed in %dms", int((time.time() - start) * 1000))
+        except Exception as e:
+            logger.debug("ElevenLabs warmup skipped: %s", e)
 
     def _payload(self, request: TTSRequest) -> dict:
         return {
@@ -73,35 +107,35 @@ class ElevenLabsTTSService:
         got_any = False
 
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                async with client.stream(
-                    "POST", url, json=self._payload(request), headers=headers, params=params
-                ) as response:
-                    if response.status_code != 200:
-                        body = (await response.aread())[:500]
-                        logger.warning(
-                            "ElevenLabs PCM stream HTTP %d: %s — falling back to MP3",
-                            response.status_code,
-                            body,
-                        )
-                    else:
-                        buffer = b""
-                        async for piece in response.aiter_bytes():
-                            if not piece:
-                                continue
-                            buffer += piece
-                            while len(buffer) >= PCM_CHUNK_BYTES:
-                                got_any = True
-                                yield buffer[:PCM_CHUNK_BYTES]
-                                buffer = buffer[PCM_CHUNK_BYTES:]
-                        if buffer:
+            client = self._get_client()
+            async with client.stream(
+                "POST", url, json=self._payload(request), headers=headers, params=params
+            ) as response:
+                if response.status_code != 200:
+                    body = (await response.aread())[:500]
+                    logger.warning(
+                        "ElevenLabs PCM stream HTTP %d: %s — falling back to MP3",
+                        response.status_code,
+                        body,
+                    )
+                else:
+                    buffer = b""
+                    async for piece in response.aiter_bytes():
+                        if not piece:
+                            continue
+                        buffer += piece
+                        while len(buffer) >= PCM_CHUNK_BYTES:
                             got_any = True
-                            yield buffer
-                        logger.info(
-                            "ElevenLabs PCM stream in %dms",
-                            int((time.time() - start) * 1000),
-                        )
-                        return
+                            yield buffer[:PCM_CHUNK_BYTES]
+                            buffer = buffer[PCM_CHUNK_BYTES:]
+                    if buffer:
+                        got_any = True
+                        yield buffer
+                    logger.info(
+                        "ElevenLabs PCM stream in %dms",
+                        int((time.time() - start) * 1000),
+                    )
+                    return
         except Exception as e:
             logger.warning("ElevenLabs PCM stream failed (%s) — MP3 fallback", e)
 
@@ -127,10 +161,10 @@ class ElevenLabsTTSService:
             "Content-Type": "application/json",
             "Accept": "audio/mpeg",
         }
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.post(url, json=self._payload(request), headers=headers)
-            response.raise_for_status()
-            return await mp3_to_pcm16(response.content)
+        client = self._get_client()
+        response = await client.post(url, json=self._payload(request), headers=headers)
+        response.raise_for_status()
+        return await mp3_to_pcm16(response.content)
 
     async def synthesize(self, request: TTSRequest) -> TTSResponse:
         buf = bytearray()

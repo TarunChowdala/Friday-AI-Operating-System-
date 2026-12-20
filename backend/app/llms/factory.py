@@ -77,6 +77,17 @@ def get_llm(purpose: str = "default", temperature: float = 0.7) -> Any:
 
     fallbacks: list[Any] = []
 
+    if provider == "gemini" and cfg.GEMINI_API_KEY:
+        if cfg.GROQ_API_KEY:
+            try:
+                fallbacks.append(_make_groq(temperature, purpose=purpose))
+            except Exception as e:
+                logger.debug("Could not add Groq fallback: %s", e)
+        try:
+            fallbacks.append(_make_ollama(temperature, purpose=purpose))
+        except Exception as e:
+            logger.debug("Could not add Ollama fallback: %s", e)
+
     if provider == "groq" and cfg.GROQ_API_KEY:
         # Fallback 1: Alternative Groq model (separate daily token quota)
         try:

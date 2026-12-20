@@ -53,7 +53,17 @@ async def on_startup() -> None:
     logger.info("Registering agent tools...")
     # TODO: Import and map tool classes
     
-    # 6. Initialize application state
+    # 6. Pre-warm ElevenLabs HTTP keep-alive connection (zero character cost)
+    try:
+        from app.api.websocket import voice_manager
+
+        tts_engine = getattr(voice_manager, "tts", None)
+        if tts_engine is not None and hasattr(tts_engine, "warmup"):
+            await tts_engine.warmup()
+    except Exception as e:
+        logger.debug("ElevenLabs startup warmup skipped: %s", e)
+
+    # 7. Initialize application state
     logger.info("Application state initialized and ready.")
 
 

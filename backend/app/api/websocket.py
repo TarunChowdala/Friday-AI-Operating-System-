@@ -25,10 +25,11 @@ agent_router = AgentRouter()
 def _now_ms() -> int:
     return int(time.time() * 1000)
 
-# Prefer not to TTS tiny crumbs; flush early on natural breaks.
+# Flush immediately on full sentences; avoid chopping short clauses at commas
+# into extra serial TTS round-trips.
 _MIN_FLUSH = 12
-_SOFT_FLUSH = 48  # comma/semicolon after this many chars
-_HARD_FLUSH = 110  # force a speakable chunk
+_SOFT_FLUSH = 120  # comma/semicolon only for long run-on sentences
+_HARD_FLUSH = 180  # force a speakable chunk
 
 
 def _pop_speakable(buffer: str) -> tuple[str | None, str]:
@@ -67,6 +68,21 @@ def _pop_speakable(buffer: str) -> tuple[str | None, str]:
     return None, buffer
 
 
+_URL_RE = re.compile(r"https?://\S+|www\.\S+", re.I)
+_STAGE_DIR_RE = re.compile(r"\((?:pause|sighs?|chuckles?|laughs?|beat)\)", re.I)
+
+
+def _sanitize_for_tts(text: str) -> str:
+    """Strip markdown, raw URLs, and stage directions before speaking aloud."""
+    if not text:
+        return ""
+    cleaned = _URL_RE.sub("", text)
+    cleaned = _STAGE_DIR_RE.sub("", cleaned)
+    cleaned = re.sub(r"[`*_~#]+", "", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned
+
+
 async def _speak_and_send(
     client_id: str,
     text: str,
@@ -78,7 +94,7 @@ async def _speak_and_send(
     agent_stream_start: float,
 ) -> bool:
     """Synthesize one phrase and send. Returns False if interrupted."""
-    text = (text or "").strip()
+    text = _sanitize_for_tts(text or "")
     if not text:
         return True
     if ws_manager.is_interrupted(client_id):

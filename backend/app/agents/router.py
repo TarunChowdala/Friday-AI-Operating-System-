@@ -1,6 +1,7 @@
 """Routes tasks to the right agent — deterministic first, LLM only when ambiguous."""
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any, Dict, Optional
 
@@ -208,33 +209,15 @@ class AgentRouter:
     async def route(
         self, task: str, context: Optional[Dict[str, Any]] = None
     ) -> str:
-        """Deterministic route when obvious; otherwise one LLM classify call."""
+        """Deterministic route when obvious; otherwise direct to planner (0ms)."""
         fast = _deterministic_route(task)
         if fast and fast in self.agents:
             logger.info("⏱️ [LATENCY] Router (deterministic → %s): 0.000s", fast)
             logger.info("Deterministic routed task to: %s", fast)
             return fast
 
-        context_bits: list[str] = []
-        if context:
-            for m in (context.get("recent_messages") or [])[-3:]:
-                role = m.get("role", "")
-                content = (m.get("content") or "").replace("\n", " ")[:100]
-                if content:
-                    context_bits.append(f"{role}: {content}")
-        ctx = "\n".join(context_bits) if context_bits else "(none)"
-
-        try:
-            decision = await self.router_chain.ainvoke({"task": task, "context": ctx})
-            decision = decision.strip().lower().split()[0].strip(".,")
-            logger.info("LLM routed task to: %s", decision)
-            if decision in self.agents:
-                return decision
-            logger.warning("LLM returned invalid agent '%s', falling back to planner", decision)
-            return "planner"
-        except Exception as e:
-            logger.error("LLM routing failed: %s", e)
-            return "planner"
+        logger.info("⏱️ [LATENCY] Router (default → planner): 0.000s")
+        return "planner"
 
     async def dispatch(self, agent_name: str, task: str, context: Dict[str, Any]) -> Dict[str, Any]:
         agent = self.agents.get(agent_name) or self.agents["planner"]

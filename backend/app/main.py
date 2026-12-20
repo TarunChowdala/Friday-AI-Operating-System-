@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import chat, voice, websocket, health, settings
+from app.voice_pipecat import endpoint as pipecat_ws
 from app.core.config import get_settings
 from app.core.events import on_startup, on_shutdown
 from app.core.logger import get_logger
@@ -47,8 +48,9 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.include_router(health.router,    prefix="/api/health",    tags=["Health"])
 app.include_router(chat.router,      prefix="/api/chat",      tags=["Chat"])
 app.include_router(voice.router,     prefix="/api/voice",     tags=["Voice"])
-app.include_router(settings.router,  prefix="/api/settings",  tags=["Settings"])
-app.include_router(websocket.router, prefix="/ws",            tags=["WebSocket"])
+app.include_router(settings.router,   prefix="/api/settings",  tags=["Settings"])
+app.include_router(pipecat_ws.router, prefix="/ws/pipecat",    tags=["Pipecat"])
+app.include_router(websocket.router,  prefix="/ws",            tags=["WebSocket"])
 
 
 @app.get("/")

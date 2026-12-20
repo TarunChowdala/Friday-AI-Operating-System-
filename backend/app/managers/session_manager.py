@@ -408,8 +408,13 @@ class SessionManager:
         return f"{hello} I'm online."
 
     def to_langchain_messages(self, data: dict[str, Any]) -> list[BaseMessage]:
-        """Build LLM context from live Redis session (chat + active window)."""
+        """Build LLM context from live Redis session (chat + memory + active window)."""
         system = JARVIS_SYSTEM_PROMPT
+        if data.get("episodic_memories"):
+            system += f"\n\n{self.format_episodic_context(data)}"
+        ws_block = self.format_workspace_context(data)
+        if ws_block:
+            system += f"\n\n{ws_block}"
         focused = data.get("focused_target") or {}
         if focused and (focused.get("title_hint") or focused.get("name")):
             system += f"\n\nActive Window: {focused.get('title_hint') or focused.get('name')}"
